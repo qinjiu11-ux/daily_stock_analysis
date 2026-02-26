@@ -97,10 +97,20 @@ class StockAnalysisPipeline:
             logger.info("筹码分布分析已启用")
         else:
             logger.info("筹码分布分析已禁用")
+        # Log search key status so .env TAVILY_API_KEYS / SERPAPI_API_KEYS can be verified
+        n_tavily = len(self.config.tavily_api_keys)
+        n_serpapi = len(self.config.serpapi_keys)
         if self.search_service.is_available:
-            logger.info("搜索服务已启用 (Tavily/SerpAPI)")
+            logger.info(
+                "搜索服务已启用 (Tavily: %d key(s), SerpAPI: %d key(s))，资讯将写入并可在报告中查看",
+                n_tavily, n_serpapi
+            )
         else:
-            logger.warning("搜索服务未启用（未配置 API Key）")
+            logger.warning(
+                "搜索服务未启用（TAVILY_API_KEYS: %d, SERPAPI_API_KEYS: %d）。"
+                "请在 .env 中配置至少一个有效 Key 后重启，资讯区才会显示",
+                n_tavily, n_serpapi
+            )
     
     def fetch_and_save_stock_data(
         self, 
@@ -449,6 +459,37 @@ class StockAnalysisPipeline:
             if chip_data:
                 initial_context["chip_distribution"] = self._safe_to_dict(chip_data)
 
+            # Agent 模式下同样执行多维度情报搜索并落库，供前端资讯区展示
+            news_context = None
+            if self.search_service.is_available:
+                logger.info(f"[{code}] 开始多维度情报搜索...")
+                intel_results = self.search_service.search_comprehensive_intel(
+                    stock_code=code,
+                    stock_name=stock_name,
+                    max_searches=5
+                )
+                if intel_results:
+                    news_context = self.search_service.format_intel_report(intel_results, stock_name)
+                    total_results = sum(
+                        len(r.results) for r in intel_results.values() if r.success
+                    )
+                    logger.info(f"[{code}] 情报搜索完成: 共 {total_results} 条结果")
+                    try:
+                        query_context = self._build_query_context(query_id=query_id)
+                        for dim_name, response in intel_results.items():
+                            if response and response.success and response.results:
+                                self.db.save_news_intel(
+                                    code=code,
+                                    name=stock_name,
+                                    dimension=dim_name,
+                                    query=response.query,
+                                    response=response,
+                                    query_context=query_context
+                                )
+                    except Exception as e:
+                        logger.warning(f"[{code}] 保存新闻情报失败: {e}")
+                initial_context["news_summary"] = news_context
+
             # 运行 Agent
             message = f"请分析股票 {code} ({stock_name})，并生成决策仪表盘报告。"
             agent_result = executor.run(message, context=initial_context)
@@ -463,7 +504,7 @@ class StockAnalysisPipeline:
                         result=result,
                         query_id=query_id,
                         report_type=report_type.value,
-                        news_content=None,
+                        news_content=news_context,
                         context_snapshot=initial_context,
                         save_snapshot=self.save_context_snapshot
                     )

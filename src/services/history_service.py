@@ -126,8 +126,8 @@ class HistoryService:
             
             record = records[0]
             
-            # 解析 raw_result JSON
-            raw_result = None
+            # 解析 raw_result JSON（包含完整决策仪表盘，优先从中抽取狙击点位原始文本）
+            raw_result: Any = None
             if record.raw_result:
                 try:
                     raw_result = json.loads(record.raw_result)
@@ -142,6 +142,17 @@ class HistoryService:
                 except json.JSONDecodeError:
                     context_snapshot = record.context_snapshot
             
+            # 从 raw_result 中优先提取狙击点位原始文本（dashboard.battle_plan.sniper_points）
+            sniper_points: Dict[str, Any] = {}
+            if isinstance(raw_result, dict):
+                dashboard = raw_result.get("dashboard") or {}
+                if isinstance(dashboard, dict):
+                    battle_plan = dashboard.get("battle_plan") or {}
+                    if isinstance(battle_plan, dict):
+                        sp = battle_plan.get("sniper_points") or {}
+                        if isinstance(sp, dict):
+                            sniper_points = sp
+
             # 计算情绪标签
             sentiment_label = self._get_sentiment_label(record.sentiment_score or 50)
             
@@ -156,10 +167,11 @@ class HistoryService:
                 "trend_prediction": record.trend_prediction,
                 "sentiment_score": record.sentiment_score,
                 "sentiment_label": sentiment_label,
-                "ideal_buy": str(record.ideal_buy) if record.ideal_buy else None,
-                "secondary_buy": str(record.secondary_buy) if record.secondary_buy else None,
-                "stop_loss": str(record.stop_loss) if record.stop_loss else None,
-                "take_profit": str(record.take_profit) if record.take_profit else None,
+                # 狙击点位：优先使用 raw_result 中的原始文案，其次回退到数值字段
+                "ideal_buy": sniper_points.get("ideal_buy") or (str(record.ideal_buy) if record.ideal_buy is not None else None),
+                "secondary_buy": sniper_points.get("secondary_buy") or (str(record.secondary_buy) if record.secondary_buy is not None else None),
+                "stop_loss": sniper_points.get("stop_loss") or (str(record.stop_loss) if record.stop_loss is not None else None),
+                "take_profit": sniper_points.get("take_profit") or (str(record.take_profit) if record.take_profit is not None else None),
                 "news_content": record.news_content,
                 "raw_result": raw_result,
                 "context_snapshot": context_snapshot,

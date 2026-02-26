@@ -15,6 +15,13 @@ FastAPI 应用工厂模块
     app = create_app()
 """
 
+# Ensure .env is loaded when app is imported (e.g. uvicorn api.app:app)
+try:
+    from src.config import setup_env
+    setup_env()
+except Exception:  # noqa: BLE001
+    pass
+
 import os
 from contextlib import asynccontextmanager
 from datetime import datetime

@@ -358,18 +358,20 @@ class Config:
         if not stock_list:
             stock_list = ['600519', '000001', '300750']
         
-        # 解析搜索引擎 API Keys（支持多个 key，逗号分隔）
-        bocha_keys_str = os.getenv('BOCHA_API_KEYS', '')
-        bocha_api_keys = [k.strip() for k in bocha_keys_str.split(',') if k.strip()]
-        
-        tavily_keys_str = os.getenv('TAVILY_API_KEYS', '')
-        tavily_api_keys = [k.strip() for k in tavily_keys_str.split(',') if k.strip()]
-        
-        serpapi_keys_str = os.getenv('SERPAPI_API_KEYS', '')
-        serpapi_keys = [k.strip() for k in serpapi_keys_str.split(',') if k.strip()]
+        # Parse search API keys (comma-separated); strip whole value to avoid trailing newline
+        def _parse_api_keys(env_key: str, placeholders: Optional[Tuple[str, ...]] = None) -> List[str]:
+            raw = (os.getenv(env_key) or '').strip()
+            keys = [k.strip() for k in raw.split(',') if k.strip()]
+            if placeholders:
+                keys = [k for k in keys if k not in placeholders and not k.startswith('your_')]
+            return keys
 
-        brave_keys_str = os.getenv('BRAVE_API_KEYS', '')
-        brave_api_keys = [k.strip() for k in brave_keys_str.split(',') if k.strip()]
+        _tavily_placeholders = ('your_tavily_key_here',)
+        _serpapi_placeholders = ('your_serpapi_key_here',)
+        bocha_api_keys = _parse_api_keys('BOCHA_API_KEYS')
+        tavily_api_keys = _parse_api_keys('TAVILY_API_KEYS', _tavily_placeholders)
+        serpapi_keys = _parse_api_keys('SERPAPI_API_KEYS', _serpapi_placeholders)
+        brave_api_keys = _parse_api_keys('BRAVE_API_KEYS')
 
         # 企微消息类型与最大字节数逻辑
         wechat_msg_type = os.getenv('WECHAT_MSG_TYPE', 'markdown')

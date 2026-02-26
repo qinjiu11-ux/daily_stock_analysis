@@ -111,11 +111,11 @@ class AnalysisService:
         Returns:
             格式化的响应字典
         """
-        # 获取狙击点位
+        # 获取狙击点位（原始文本，前端直接展示，不做数值解析）
         sniper_points = {}
         if hasattr(result, 'get_sniper_points'):
             sniper_points = result.get_sniper_points() or {}
-        
+        logger.info("sniper_points raw: %s", sniper_points)
         # 计算情绪标签
         sentiment_label = self._get_sentiment_label(result.sentiment_score)
         
